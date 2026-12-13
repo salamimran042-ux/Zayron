@@ -63,7 +63,7 @@ def _provider_configuration():
 
 
 def _sse(event: str, payload: dict[str, Any]) -> str:
-    return f"event: {event}\\ndata: {json.dumps(payload, separators=(',', ':'))}\\n\\n"
+    return f"event: {event}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
 
 
 async def _provider_events(
