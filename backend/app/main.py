@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import logging
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
@@ -16,13 +17,22 @@ from app.platform.document_job_routes import router as document_job_router
 from app.platform.routes import router as platform_router
 from app.platform.worker_routes import router as worker_router
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     database = DatabaseRuntime()
-    await database.open(settings)
+    try:
+        await database.open(settings)
+    except Exception:
+        # Keep liveness and diagnostics available during a database outage.
+        # Readiness remains false until a real database ping succeeds.
+        database.pool = None
+        logger.warning(
+            "Database connection unavailable at startup; API is running in degraded mode"
+        )
     application.state.database = database
     application.state.settings = settings
     application.state.token_verifier = SupabaseTokenVerifier(settings)
