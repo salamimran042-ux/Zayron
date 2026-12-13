@@ -15,10 +15,17 @@ from app.core.config import get_settings
 
 router = APIRouter(prefix="/api/v1", tags=["chat"])
 
+# Keep each request bounded so a client cannot submit an unbounded prompt or
+# consume an unbounded provider completion. These are server-side safeguards.
+MAX_CHAT_MESSAGE_CHARACTERS = 32_000
+MAX_CHAT_INPUT_CHARACTERS = 48_000
+MAX_CHAT_MESSAGES = 40
+MAX_CHAT_OUTPUT_TOKENS = 2_048
+
 
 class ChatMessageInput(BaseModel):
     role: str = Field(pattern="^(user|assistant)$")
-    content: str = Field(min_length=1, max_length=100_000)
+    content: str = Field(min_length=1, max_length=MAX_CHAT_MESSAGE_CHARACTERS)
 
 
 class ChatStreamInput(BaseModel):
@@ -26,12 +33,17 @@ class ChatStreamInput(BaseModel):
 
     request_id: str = Field(alias="requestId", min_length=1, max_length=128)
     conversation_id: str | None = Field(default=None, alias="conversationId")
-    messages: list[ChatMessageInput] = Field(min_length=1, max_length=100)
+    messages: list[ChatMessageInput] = Field(
+        min_length=1, max_length=MAX_CHAT_MESSAGES
+    )
 
     @model_validator(mode="after")
-    def require_user_turn_last(self) -> "ChatStreamInput":
+    def validate_chat_turn(self) -> "ChatStreamInput":
         if self.messages[-1].role != "user":
             raise ValueError("The final chat message must be from the user.")
+        total_characters = sum(len(message.content) for message in self.messages)
+        if total_characters > MAX_CHAT_INPUT_CHARACTERS:
+            raise ValueError("The chat input exceeds the allowed size.")
         return self
 
 
@@ -51,7 +63,7 @@ def _provider_configuration():
 
 
 def _sse(event: str, payload: dict[str, Any]) -> str:
-    return f"event: {event}\ndata: {json.dumps(payload, separators=(',', ':'))}\n\n"
+    return f"event: {event}\\ndata: {json.dumps(payload, separators=(',', ':'))}\\n\\n"
 
 
 async def _provider_events(
@@ -65,6 +77,7 @@ async def _provider_events(
         "model": model,
         "messages": [message.model_dump() for message in messages],
         "stream": True,
+        "max_tokens": MAX_CHAT_OUTPUT_TOKENS,
     }
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
