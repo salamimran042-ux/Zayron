@@ -77,7 +77,7 @@ async def _provider_events(
         "model": model,
         "messages": [message.model_dump() for message in messages],
         "stream": True,
-        "max_tokens": MAX_CHAT_OUTPUT_TOKENS,
+        "max_completion_tokens": MAX_CHAT_OUTPUT_TOKENS,
     }
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
