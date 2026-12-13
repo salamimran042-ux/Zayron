@@ -28,7 +28,7 @@ jobs:
           import os
           import urllib.error
           import urllib.request
-import time
+          import time
 
           base = os.environ["STAGING_API_BASE_URL"].rstrip("/")
 
