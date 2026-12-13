@@ -24,8 +24,13 @@ def test_configuration_status_is_public_and_never_returns_secret_values():
         value in {"configured", "not_configured"}
         for value in payload["integrations"].values()
     )
+    # Integration keys intentionally include names such as supabase_secret_key;
+    # only their readiness state may be exposed, never credential values.
+    assert all(
+        value in {"configured", "not_configured"}
+        for value in payload["integrations"].values()
+    )
     assert "api_key" not in response.text.lower()
-    assert "secret" not in response.text.lower()
 
 
 def test_openapi_documents_the_expected_operational_and_chat_routes():
